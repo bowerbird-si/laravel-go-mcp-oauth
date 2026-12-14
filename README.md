@@ -45,10 +45,13 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-mcp-oauth/blob/main/d
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-2 tests (counted by `kit readme`)
+39 tests · 10 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-mcp-oauth`](https://github.com/bowerbird-si/laravel-rust-mcp-oauth) ([docs](https://oss.bowerbird.si/mcp-oauth/)): the Rust version of this package.
 <!-- /kit:related -->
 
 ## Contributing
