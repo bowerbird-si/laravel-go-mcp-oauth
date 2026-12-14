@@ -1,0 +1,87 @@
+tagline = "OAuth 2.1 sign-in for MCP servers in Go and Laravel for Go"
+lead = "Connect your Laravel for Go application to Claude, ChatGPT, Cursor, VS Code and other AI assistants with your normal sign-in. Provides RFC 9728 and RFC 8414 discovery, CIMD and dynamic registration, an approval page, rotating hashed tokens, opt-in personal access tokens and route middleware."
+install = "go get github.com/bowerbird-si/laravel-go-mcp-oauth"
+
+[[feature]]
+title = "Automatic assistant discovery"
+text = "Serves protected-resource (`RFC 9728`) and authorization-server (`RFC 8414`) metadata documents and answers unauthorized MCP calls with a `WWW-Authenticate` Bearer challenge."
+
+[[feature]]
+title = "CIMD and dynamic registration"
+text = "Supports Client ID Metadata Documents over pinned public HTTPS and optional dynamic registration (`POST /oauth/register`), with built-in known-client identification and lookalike detection."
+
+[[feature]]
+title = "Your own sign-in and approval page"
+text = "Uses your application's session authentication and renders embedded `html/template` approval views you can override under `resources/views/vendor/mcp-oauth/`."
+
+[[feature]]
+title = "Rotating hashed tokens"
+text = "Stores authorization codes and access/refresh tokens as SHA-256 digests, enforces PKCE S256, allows a brief refresh retry grace window and revokes the grant on refresh replay."
+
+[[feature]]
+title = "Route middleware and personal access tokens"
+text = "`laravelmcpoauth.Authenticate` checks bearer tokens, scopes, origins and guest discovery methods, attaches `McpGrant` and `auth.User`, and can opt in to application-managed personal access tokens."
+
+[[feature]]
+title = "Framework-free core and test helpers"
+text = "Root package `mcpoauth` ships the protocol rules and SSRF-safe fetcher without framework imports. `laravelmcpoauth.Testing(ctx)` issues database-backed tokens, clients and replay tests."
+
+[[example]]
+title = "Register the package and protect /mcp"
+text = "Add `laravelmcpoauth.New` to `laravel.Options.Packages` and attach `laravelmcpoauth.Authenticate` to your MCP route."
+lang = "go"
+code = '''
+laravel.Options{
+	Packages: []laravel.Package{
+		laravelmcpoauth.New[models.User](
+			laravelmcpoauth.WithCanUse(func(_ context.Context, user *models.User) (bool, error) {
+				return user.EmailVerifiedAt != nil, nil
+			}),
+		),
+	},
+	Routes: laravel.Routes{
+		Bare: func(route *routing.Router, _ *config.Config) {
+			route.Middleware(
+				laravelmcpoauth.Authenticate[models.User](
+					laravelmcpoauth.AllowGuestMethods("server/discover"),
+					laravelmcpoauth.RequireScopes("mcp"),
+				),
+			).Any("/mcp", mcpHandler)
+		},
+	},
+}
+'''
+
+[[example]]
+title = "Test expiry and refresh replay"
+text = "Use `laravelmcpoauth.Testing(ctx)` to issue real tokens in your test database and advance the application clock."
+lang = "go"
+code = '''
+tokens, err := laravelmcpoauth.Testing(app.Context()).TokenFor(user)
+if err != nil {
+	t.Fatal(err)
+}
+
+app.WithToken(tokens.Access).
+	PostJSON("/mcp", map[string]any{"jsonrpc": "2.0", "method": "tools/list", "id": 1}).
+	AssertOK()
+
+app.Travel(61 * time.Minute)
+
+app.WithToken(tokens.Access).
+	PostJSON("/mcp", map[string]any{"jsonrpc": "2.0", "method": "tools/list", "id": 1}).
+	AssertStatus(http.StatusUnauthorized)
+'''
+
+[[example]]
+title = "Verify PKCE and redirect URIs directly"
+text = "Import the root `mcpoauth` package in plain Go services without Laravel for Go."
+lang = "go"
+code = '''
+ok := mcpoauth.VerifyPKCE(
+	"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+	"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+)
+fmt.Println(ok)
+fmt.Println(mcpoauth.MatchRedirectURI("http://127.0.0.1/callback", "http://127.0.0.1:49152/callback"))
+'''

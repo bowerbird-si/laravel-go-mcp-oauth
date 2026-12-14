@@ -1,0 +1,57 @@
+# Existing tables
+
+Share an existing OAuth schema (such as one created by `laravel-rust-mcp-oauth` or another service for the same MCP resource) so assistants stay connected across migrations.
+
+## The five tables
+
+With the default `TablePrefix` (`mcp_`):
+
+| Table | Holds |
+| --- | --- |
+| `mcp_oauth_clients` | Client registrations (`cimd` or `dcr`), metadata, callbacks, family, `metadata_fetched_at` and `last_used_at` |
+| `mcp_grants` | User approvals per client and exact scope set, with `last_used_at` and `revoked_at` |
+| `mcp_authorization_requests` | Pending browser approvals keyed by random 128-bit IDs |
+| `mcp_authorization_codes` | Authorization codes stored as SHA-256 hex digests with PKCE challenge, redirect URI, resource and scopes |
+| `mcp_tokens` | Access and refresh tokens stored as SHA-256 hex digests with expiry, rotation (`rotated_at`, `replaced_by_id`) and `revoked_at` |
+
+The schema in [`laravelmcpoauth/migrations.go`](../laravelmcpoauth/migrations.go) matches [`laravel-rust-mcp-oauth`](https://oss.bowerbird.si/mcp-oauth/) column for column and stays stable within a minor version.
+
+## Sharing tables
+
+One table set serves one MCP resource. Use different `TablePrefix` values for applications serving different resources.
+
+Point `laravelmcpoauth` at the existing tables and let the owning application keep managing schema changes and pruning:
+
+```dotenv
+MCP_OAUTH_MIGRATIONS=false
+MCP_OAUTH_SCHEDULE_PRUNE=false
+MCP_OAUTH_TABLE_PREFIX=mcp_
+MCP_OAUTH_TOKEN_PREFIX=mcp_
+MCP_OAUTH_CLIENT_ID_PREFIX=mcp_c_
+MCP_OAUTH_SCOPES=mcp
+```
+
+If the existing `grants.user_id` column is a signed integer instead of text, pass `WithIntegerUserIDs()`:
+
+```go
+laravelmcpoauth.New[User](
+	laravelmcpoauth.WithIntegerUserIDs(),
+)
+```
+
+`WithIntegerUserIDs()` requires `Migrations: false` and fails registration if bundled migrations remain enabled.
+
+Both implementations then interoperate in both directions:
+
+- tokens issued by the existing service validate, refresh and revoke in `laravel-go-mcp-oauth`;
+- tokens issued by `laravel-go-mcp-oauth` store matching lowercase SHA-256 hex digests, rotation links and revocation timestamps so the other implementation can verify them too.
+
+Both implementations must enforce identical rules: lowercase SHA-256 digests of the full token, refresh rotation with the same grace window, and whole-grant revocation.
+
+String `user_id` and `client_id` columns must compare byte for byte, including trailing spaces. The bundled migrations configure `utf8mb4_0900_bin` on MySQL and `utf8mb4_nopad_bin` on MariaDB (selected with a `mariadb://` URL). Application-owned tables must use equivalent collations.
+
+## Cutover order
+
+1. Run both services against the shared tables with `MCP_OAUTH_MIGRATIONS=false` and `MCP_OAUTH_SCHEDULE_PRUNE=false` on the new service.
+2. Route discovery documents, OAuth endpoints and `/mcp` to the Go service.
+3. After retiring the previous service, enable `MCP_OAUTH_SCHEDULE_PRUNE=true` and hand migration ownership to the Go application.
