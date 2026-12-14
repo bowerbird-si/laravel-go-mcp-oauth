@@ -344,7 +344,20 @@ func TestMCPGuardCORSOnActualResponses(t *testing.T) {
 	}
 	denied := h.request(t, "GET", "/cors", "", http.Header{"Origin": {"https://foreign.example"}})
 	denied.expect(t, 403)
-	if denied.json(t)["error"] != "invalid_origin" || len(denied.headers.Values("Access-Control-Allow-Origin")) != 0 {
-		t.Fatalf("foreign origin received CORS access: %v", denied.headers)
+	if denied.json(t)["error"] != "invalid_origin" || len(denied.headers.Values("Access-Control-Allow-Origin")) != 0 ||
+		strings.Join(denied.headers.Values("Vary"), ", ") != "Origin" {
+		t.Fatalf("foreign origin received unexpected CORS headers: %v", denied.headers)
+	}
+	noOrigin := h.request(t, "GET", "/cors", "", http.Header{"Authorization": {"Bearer pat_good"}})
+	noOrigin.expect(t, 200)
+	if len(noOrigin.headers.Values("Access-Control-Allow-Origin")) != 0 ||
+		strings.Join(noOrigin.headers.Values("Vary"), ", ") != "Accept-Encoding, Accept, Origin" {
+		t.Fatalf("no-Origin response had unexpected CORS headers: %v", noOrigin.headers)
+	}
+	noOriginChallenge := h.request(t, "GET", "/cors", "", nil)
+	noOriginChallenge.expect(t, 401)
+	if len(noOriginChallenge.headers.Values("Access-Control-Allow-Origin")) != 0 ||
+		strings.Join(noOriginChallenge.headers.Values("Vary"), ", ") != "Origin" {
+		t.Fatalf("no-Origin challenge had unexpected CORS headers: %v", noOriginChallenge.headers)
 	}
 }

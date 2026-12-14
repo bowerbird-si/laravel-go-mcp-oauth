@@ -265,6 +265,9 @@ func (c *metadataConn) readHeaders() error {
 			return ErrFetchPermanent
 		}
 		header := http.Header(headers)
+		if informational && (len(header.Values("Transfer-Encoding")) > 0 || len(header.Values("Content-Length")) > 0) {
+			return ErrFetchPermanent
+		}
 		if code == http.StatusOK {
 			length, present, err := contentLength(header)
 			encodings := header.Values("Transfer-Encoding")

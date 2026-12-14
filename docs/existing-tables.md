@@ -20,7 +20,7 @@ The schema in [`laravelmcpoauth/migrations.go`](../laravelmcpoauth/migrations.go
 
 One table set serves one MCP resource. Use different `TablePrefix` values for applications serving different resources.
 
-Point `laravelmcpoauth` at the existing tables and let the owning application keep managing schema changes and pruning:
+Point `laravelmcpoauth` at the existing tables while sharing them:
 
 ```dotenv
 MCP_OAUTH_MIGRATIONS=false
@@ -30,6 +30,8 @@ MCP_OAUTH_TOKEN_PREFIX=mcp_
 MCP_OAUTH_CLIENT_ID_PREFIX=mcp_c_
 MCP_OAUTH_SCOPES=mcp
 ```
+
+> **Note on pruning during coexistence:** `laravel-go-mcp-oauth` retains expired authorization-code rows while any issued token still references them so code replay can revoke active tokens after pruning. If the other service deletes expired authorization codes unconditionally (as `laravel-rust-mcp-oauth` 0.3.0 does), running its pruner against shared tables clears `mcp_authorization_code_id` on live tokens and disables code-replay revocation. Switch scheduled pruning to `laravel-go-mcp-oauth` (or another pruner that preserves referenced codes) before routing OAuth traffic to Go.
 
 If the existing `grants.user_id` column is a signed integer instead of text, pass `WithIntegerUserIDs()`:
 
@@ -52,6 +54,7 @@ String `user_id` and `client_id` columns must compare byte for byte, including t
 
 ## Cutover order
 
-1. Run both services against the shared tables with `MCP_OAUTH_MIGRATIONS=false` and `MCP_OAUTH_SCHEDULE_PRUNE=false` on the new service.
-2. Route discovery documents, OAuth endpoints and `/mcp` to the Go service.
-3. After retiring the previous service, enable `MCP_OAUTH_SCHEDULE_PRUNE=true` and hand migration ownership to the Go application.
+1. Deploy the Go service against the shared tables with `MCP_OAUTH_MIGRATIONS=false` and `MCP_OAUTH_SCHEDULE_PRUNE=false` alongside the existing service.
+2. Before routing OAuth traffic to Go, disable the previous service's pruner and enable `MCP_OAUTH_SCHEDULE_PRUNE=true` on the Go service (or use a pruner that retains authorization codes still referenced by tokens) so code-replay revocation stays intact across rotations.
+3. Route discovery documents, OAuth endpoints and `/mcp` to the Go service.
+4. After retiring the previous service, hand migration ownership to the Go application.

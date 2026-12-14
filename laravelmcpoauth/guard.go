@@ -131,21 +131,21 @@ func Authenticate[U auth.Authenticatable](options ...AuthenticateOption) web.Mid
 		if r.Method == http.MethodOptions {
 			return preflight(origin, allowed)
 		}
+		defer func() {
+			if res == nil {
+				return
+			}
+			if res.Header == nil {
+				res.Header = make(http.Header)
+			}
+			appendHeaderFields(res.Header, "Vary", "Origin")
+			if allowed && origin != "" {
+				res.Header.Set("Access-Control-Allow-Origin", origin)
+				appendHeaderFields(res.Header, "Access-Control-Expose-Headers", "WWW-Authenticate", "Mcp-Session-Id")
+			}
+		}()
 		if !allowed {
 			return fail(403, "invalid_origin", "The request origin is not allowed.").json()
-		}
-		if origin != "" {
-			defer func() {
-				if res == nil {
-					return
-				}
-				if res.Header == nil {
-					res.Header = make(http.Header)
-				}
-				res.Header.Set("Access-Control-Allow-Origin", origin)
-				appendHeaderFields(res.Header, "Vary", "Origin")
-				appendHeaderFields(res.Header, "Access-Control-Expose-Headers", "WWW-Authenticate", "Mcp-Session-Id")
-			}()
 		}
 		raw, status := preserveBody(r)
 		if status != 0 {

@@ -272,8 +272,12 @@ Registration refuses to start with a non-HTTPS `APP_URL` outside `local` and `te
 ## Storage
 
 Five tables, names prefixed with `TablePrefix`: `oauth_clients`, `grants`, `authorization_requests`,
-`authorization_codes` and `tokens`. Schema matches `laravel-rust-mcp-oauth` so Rust and Go applications
-serving the same resource can share tables in both directions.
+`authorization_codes` and `tokens`. The column layout, token digests, rotation links and revocation
+semantics match `laravel-rust-mcp-oauth` so Rust and Go applications serving the same resource can
+share tables, provided scheduled pruning preserves authorization codes still referenced by active
+tokens (as `laravel-go-mcp-oauth`'s pruner does). Automated CI verifies SQLite, PostgreSQL, MySQL 8
+and an external-writer SQLite shared-schema fixture; MariaDB CI and live cross-runtime Rust↔Go
+verification are tracked in [issue #5](https://github.com/bowerbird-si/laravel-go-mcp-oauth/issues/5).
 
 - Only SHA-256 hex digests of codes and tokens are stored.
 - PostgreSQL and MySQL/MariaDB use `LockForUpdate()` inside transactions; SQLite uses `_txlock=immediate`
