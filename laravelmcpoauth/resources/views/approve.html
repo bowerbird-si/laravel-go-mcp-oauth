@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect an app to {{.ServiceName}}</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 1rem/1.55 system-ui, sans-serif; margin: 0; }
+    main { max-width: 34rem; margin: 3rem auto; padding: 1.25rem; overflow-wrap: anywhere; }
+    h1 { line-height: 1.2; }
+    aside { border: 1px solid currentColor; padding: .8rem 1rem; margin-block: 1rem; border-radius: .35rem; }
+    button { font: inherit; padding: .45rem .8rem; cursor: pointer; }
+    form { display: flex; flex-wrap: wrap; gap: .75rem; }
+    :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    {{if eq .App.Verdict "Verified"}}
+    <h1>Connect {{.App.Name}} to {{.ServiceName}}?</h1>
+    <p>{{.App.Name}} wants to use {{.ServiceName}} with your account. Its details come from {{.App.Host}}.</p>
+    {{else if eq .App.Verdict "LocalProgram"}}
+    <h1>Connect a program on this computer to {{.ServiceName}}?</h1>
+    <p>It says it is {{.App.ClaimedName}}. Only continue if you just started it yourself.</p>
+    {{else if eq .App.Verdict "Lookalike"}}
+    <h1>This app isn't {{.App.Imitates}}</h1>
+    <aside role="alert"><strong>Cancel this request.</strong> An app that calls itself “{{.App.ClaimedName}}” is asking to use {{.ServiceName}} with your account, but it doesn't come from {{.App.Imitates}}. Its details come from {{.App.Host}}.</aside>
+    {{else}}
+    <h1>Connect an app to {{.ServiceName}}?</h1>
+    <p>An app{{if .App.ClaimedName}} that calls itself “{{.App.ClaimedName}}”{{end}} wants to use {{.ServiceName}} with your account. {{.ServiceName}} hasn't reviewed it. Its details come from {{.App.Host}}.</p>
+    <aside>Only continue if you just added {{.ServiceName}} to this app yourself. If someone sent you this link, cancel.</aside>
+    {{end}}
+    {{if and .App.Local (ne .App.Verdict "LocalProgram")}}
+    <aside>This connects a program on this computer. Only continue if you started it yourself.</aside>
+    {{end}}
+    {{if .Scopes}}
+    <h2>It will be able to</h2>
+    <ul>
+      {{range .Scopes}}<li>{{.Label}}</li>{{end}}
+    </ul>
+    {{end}}
+    {{if .User}}
+    <p>You're signed in as <strong>{{.User.Name}}</strong>{{if .User.Email}} ({{.User.Email}}){{end}}.</p>
+    {{if not .Available}}<p>This account can't approve connections.</p>{{end}}
+    <form method="post" action="{{.DecideURL}}">
+      <input type="hidden" name="_token" value="{{.CSRFToken}}">
+      {{if .Available}}<button type="submit" name="decision" value="approve">Connect</button>{{end}}
+      <button type="submit" name="decision" value="deny">Cancel</button>
+      <button type="submit" name="decision" value="switch">Use another account</button>
+    </form>
+    {{else}}
+    <p>Log in to {{.ServiceName}} to continue.</p>
+    <p><a href="{{.SignInURL}}">Log in</a>{{if .RegisterURL}} · <a href="{{.RegisterURL}}">Create an account</a>{{end}}</p>
+    {{end}}
+  </main>
+</body>
+</html>
