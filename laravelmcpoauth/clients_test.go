@@ -154,3 +154,62 @@ func TestCIMDRemovalWritesAnInvalidationMarkerAndPrunesIt(t *testing.T) {
 		t.Fatalf("unused CIMD marker was not pruned: %+v / %v", counts, err)
 	}
 }
+
+func TestCIMDPositiveRaceWithDisjointCallbacksWritesMarker(t *testing.T) {
+	h := openHarness(t, "", nil)
+	ctx := h.ctx
+	registry := &serviceFrom(ctx).registry
+	s := registry.store
+	now := date.Now(ctx)
+	metadata := func(callback string) ClientMetadata {
+		return ClientMetadata{ClientID: testDocumentURL, RedirectURIs: []string{callback}, Family: "other"}
+	}
+	observed, err := s.refreshCIMDClient(ctx, nil, metadata(testCallback), now)
+	if err != nil || observed == nil {
+		t.Fatalf("seed metadata: %v", err)
+	}
+	first, err := s.refreshCIMDClient(ctx, observed, metadata("https://client.example/first"), now)
+	if err != nil || first == nil {
+		t.Fatalf("first positive refresh: %v", err)
+	}
+	// The second positive fetch started with the same observation as the first.
+	second, err := s.refreshCIMDClient(ctx, observed, metadata("https://client.example/second"), now)
+	if err != nil || second == nil || second.ID != first.ID || len(second.RedirectURIs) != 0 ||
+		!second.MetadataFetchedAt.After(*first.MetadataFetchedAt) {
+		t.Fatalf("disjoint callbacks did not produce an invalidation marker: %v", err)
+	}
+	if client, err := registry.Resolve(ctx, testDocumentURL); client != nil || err != nil {
+		t.Fatalf("registry served an invalidation marker: %v", err)
+	}
+}
+
+func TestCIMDUnsupportedTransferEncodingInvalidatesStaleClient(t *testing.T) {
+	h := openHarness(t, "", nil, WithConfig(func(c *Config) {
+		c.MetadataCacheHours, c.MetadataMaxStaleHours = 1, 4
+	}), WithDocuments(fetchFunc(func(_ context.Context, id string) ([]byte, error) {
+		if id != testDocumentURL {
+			t.Errorf("unexpected fetch for %q", id)
+		}
+		// The wire tests verify this classification for unsupported transfer encodings.
+		return nil, mcpoauth.ErrFetchPermanent
+	})))
+	ctx := h.ctx
+	registry := &serviceFrom(ctx).registry
+	now := date.Now(ctx)
+	positive, err := registry.store.refreshCIMDClient(ctx, nil, ClientMetadata{
+		ClientID: testDocumentURL, RedirectURIs: []string{testCallback}, Family: "other",
+	}, now.Add(-2*time.Hour))
+	if err != nil || positive == nil {
+		t.Fatalf("seed stale metadata: %v", err)
+	}
+	if stale, err := registry.usableStale(ctx, testDocumentURL); stale == nil || err != nil {
+		t.Fatalf("test fixture was not eligible for stale fallback: %v", err)
+	}
+	if client, err := registry.Resolve(ctx, testDocumentURL); client != nil || err != nil {
+		t.Fatalf("permanent framing error returned a stale client: %v", err)
+	}
+	marker, err := registry.store.findClient(ctx, testDocumentURL)
+	if err != nil || marker == nil || marker.ID != positive.ID || len(marker.RedirectURIs) != 0 {
+		t.Fatalf("permanent framing error did not invalidate the cached client: %v", err)
+	}
+}

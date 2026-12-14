@@ -6,7 +6,7 @@ Manage user-approved grants, understand refresh-token rotation and replay detect
 
 Each approval reuses an active grant only when the account, client and exact scope set match. Approving a different scope set creates a separate grant.
 
-- **Authorization codes** live 5 minutes (`MCP_OAUTH_CODE_TTL`) and are single use. Any exchange failure (expired, wrong PKCE verifier, wrong redirect URI) spends the code. A second use revokes every token issued from that code.
+- **Authorization codes** live 5 minutes (`MCP_OAUTH_CODE_TTL`) and are single use. Any exchange failure on a bounded code (expired, wrong or oversized PKCE verifier, wrong redirect URI) spends the code. A second use revokes every token issued from that code (including rotated descendants), and expired codes remain retained until no token rows reference them.
 - **Access tokens** live 1 hour (`MCP_OAUTH_ACCESS_TTL`).
 - **Refresh tokens** live 180 days from issue (`MCP_OAUTH_REFRESH_DAYS`) and rotate on every refresh.
 
@@ -42,7 +42,7 @@ func listConnections(r *web.Request) *web.Response {
 
 func disconnectApp(r *web.Request) *web.Response {
 	user := auth.User[User](r)
-	if _, err := laravelmcpoauth.Revoke(r, r.Param("grant"), user); err != nil {
+	if _, err := laravelmcpoauth.Revoke(r, r.PathValue("grant"), user); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()
@@ -90,7 +90,7 @@ laravelmcpoauth.New[User](
 
 `mcp-oauth:prune` runs daily when `MCP_OAUTH_SCHEDULE_PRUNE=true`. It deletes in bounded batches:
 
-- expired pending requests and authorization codes;
+- expired pending requests, and expired authorization codes no longer referenced by any token row;
 - token rows 30 days after both access and refresh expiry;
 - revoked grants older than `MCP_OAUTH_RETENTION_DAYS`;
 - unused DCR clients older than 30 days;

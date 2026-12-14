@@ -27,7 +27,8 @@ func (s store) prune(ctx context.Context, now time.Time) (pruneCounts, error) {
 	}
 	counts.codes, err = pruneBatch(ctx, s.table(codesTable), codeProjection,
 		func(c codeRecord) int64 { return c.id },
-		func(_ context.Context, c codeRecord) (bool, error) { return !c.expiresAt.After(now), nil }, nil)
+		func(_ context.Context, c codeRecord) (bool, error) { return !c.expiresAt.After(now), nil }, nil,
+		s.deleteUnusedCodes)
 	if err != nil {
 		return counts, err
 	}
@@ -73,6 +74,17 @@ func (s store) prune(ctx context.Context, now time.Time) (pruneCounts, error) {
 			return true, nil
 		})
 	return counts, err
+}
+
+func (s store) deleteUnusedCodes(ctx context.Context, id int64) (bool, error) {
+	// pruneBatch already holds the code row lock. Use a current read of the
+	// dependents on InnoDB so a surviving token keeps the code available for replay.
+	tokens := s.table(tokensTable).Select("id").
+		WhereColumn("mcp_authorization_code_id", "=", s.config.TablePrefix+codesTable+".id")
+	if dialect := db.From(ctx).Dialect(); dialect == db.MySQL || dialect == db.MariaDB {
+		tokens = tokens.LockForUpdate()
+	}
+	return s.row(codesTable, id).WhereNotExists(tokens).Exists(ctx)
 }
 
 // pruneBatch reads each bounded page, then locks and rechecks its candidates.

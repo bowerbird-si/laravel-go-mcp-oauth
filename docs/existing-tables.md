@@ -41,12 +41,12 @@ laravelmcpoauth.New[User](
 
 `WithIntegerUserIDs()` requires `Migrations: false` and fails registration if bundled migrations remain enabled.
 
-Both implementations then interoperate in both directions:
+Both implementations follow the same storage layout and rules (lowercase SHA-256 hex digests of full tokens, refresh rotation with `replaced_by_id`/`rotated_at`, whole-grant revocation, and identical table and column definitions):
 
-- tokens issued by the existing service validate, refresh and revoke in `laravel-go-mcp-oauth`;
-- tokens issued by `laravel-go-mcp-oauth` store matching lowercase SHA-256 hex digests, rotation links and revocation timestamps so the other implementation can verify them too.
+- tokens stored in the shared schema validate, refresh and revoke in `laravel-go-mcp-oauth`;
+- tokens issued by `laravel-go-mcp-oauth` write matching hashes, rotation links and revocation timestamps.
 
-Both implementations must enforce identical rules: lowercase SHA-256 digests of the full token, refresh rotation with the same grace window, and whole-grant revocation.
+CI runs the storage suite against SQLite, PostgreSQL and MySQL 8, plus an external-writer SQLite shared-schema fixture. MariaDB uses `utf8mb4_nopad_bin` when selected via `mariadb://` (`TEST_MARIADB_URL` runs the suite against MariaDB). Before cutting over production traffic between two implementations, run an integration smoke check against your target database engine and version.
 
 String `user_id` and `client_id` columns must compare byte for byte, including trailing spaces. The bundled migrations configure `utf8mb4_0900_bin` on MySQL and `utf8mb4_nopad_bin` on MariaDB (selected with a `mariadb://` URL). Application-owned tables must use equivalent collations.
 

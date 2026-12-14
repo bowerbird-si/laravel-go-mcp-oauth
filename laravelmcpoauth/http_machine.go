@@ -26,11 +26,16 @@ func (s *service) machineRoutes(route *routing.Router, _ *config.Config) {
 	if qualified.Path != suffix && qualified.Path != resourceMetadataPath {
 		route.Get(qualified.EscapedPath(), resource)
 	}
-	route.Get("/.well-known/oauth-authorization-server", func(_ *web.Request) *web.Response {
+	const authorizationMetadata = "/.well-known/oauth-authorization-server"
+	metadata := func(_ *web.Request) *web.Response {
 		return metadataResponse(mcpoauth.AuthorizationServerMetadata(s.urls, cfg.Scopes, cfg.DynamicRegistration, cfg.ClientMetadataDocuments))
-	})
+	}
+	route.Get(authorizationMetadata, metadata)
+	if path := s.issuerPath(); path != "" {
+		route.Get(authorizationMetadata+path, metadata)
+	}
 	post := func(suffix string, handler web.Handler) {
-		route.Post(cfg.RoutePrefix+suffix, handler).Middleware(terminal(handler)).
+		route.Post(s.endpointPath(suffix), handler).Middleware(terminal(handler)).
 			Limits(web.Limits{Body: maxInputBytes, Uploads: maxInputBytes})
 	}
 	if cfg.DynamicRegistration {
@@ -120,9 +125,8 @@ func (s *service) exchangeCode(r *web.Request, id string, input parameters) (iss
 	if f != nil {
 		return issued, f
 	}
-	if len(input["code_verifier"]) > 128 {
-		return issued, invalidGrant()
-	}
+	verifier, hasVerifier := input["code_verifier"]
+	verifierOK := hasVerifier && len(verifier) <= 128
 	client, err := s.store.findClient(r, id)
 	if err != nil {
 		return issued, unavailable()
@@ -133,7 +137,7 @@ func (s *service) exchangeCode(r *web.Request, id string, input parameters) (iss
 		rejected = invalidGrant()
 		a := code.authorization
 		if client == nil || grant.ClientID != client.ID || input["redirect_uri"] != a.RedirectURI ||
-			!mcpoauth.VerifyPKCE(input["code_verifier"], a.CodeChallenge) || !mcpoauth.SameScopeSet(a.Scopes, grant.Scopes) {
+			!verifierOK || !mcpoauth.VerifyPKCE(verifier, a.CodeChallenge) || !mcpoauth.SameScopeSet(a.Scopes, grant.Scopes) {
 			return nil
 		}
 		if mcpoauth.CheckResource(input.optional("resource"), s.urls.Resource) != nil ||

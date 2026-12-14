@@ -221,3 +221,32 @@ func TestPublishedClientFixtures(t *testing.T) {
 		t.Errorf("CIMD identities without a fixture: %q", ids)
 	}
 }
+
+func TestOptionalMetadataLinkByteLimits(t *testing.T) {
+	const prefix = "https://client.example/"
+	limit := prefix + strings.Repeat("x", 512-len(prefix))
+	for _, overlong := range []string{limit + "x", limit + strings.Repeat("x", 23)} {
+		for _, pair := range [][2]string{{limit, overlong}, {overlong, limit}} {
+			body := marshalTest(t, map[string]any{
+				"client_id": documentURL, "redirect_uris": []string{callbackURL},
+				"client_uri": pair[0], "logo_uri": pair[1],
+			})
+			doc, err := ParseClientDocument(documentURL, body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reg, err := ParseRegistration(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, links := range [][2]*string{{doc.ClientURI, reg.ClientURI}, {doc.LogoURI, reg.LogoURI}} {
+				for _, link := range links {
+					if len(pair[i]) <= 512 && (link == nil || *link != pair[i]) ||
+						len(pair[i]) > 512 && link != nil {
+						t.Errorf("optional metadata link of %d bytes was handled incorrectly", len(pair[i]))
+					}
+				}
+			}
+		}
+	}
+}

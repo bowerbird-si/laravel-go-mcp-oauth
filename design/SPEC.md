@@ -91,10 +91,15 @@ route.Middleware(
    `Access-Control-Allow-Headers: authorization, content-type, mcp-protocol-version, mcp-session-id, last-event-id`,
    and `Access-Control-Max-Age: 600`;
 2. refuses (403 `invalid_origin`) a request whose `Origin` header is present and isn't `APP_URL`'s origin
-   or one of `AllowedOrigins(...)`, against DNS rebinding; requests without `Origin` (native clients) pass;
+   or one of `AllowedOrigins(...)`, against DNS rebinding; requests without `Origin` (native clients) pass.
+   For non-`OPTIONS` requests with an allowed `Origin`, attaches `Access-Control-Allow-Origin`,
+   `Vary: Origin` and `Access-Control-Expose-Headers: WWW-Authenticate, Mcp-Session-Id` to all responses
+   (OAuth errors, guest responses and authenticated responses);
 3. reads the body within the request body limit, preserving the original body bytes for the downstream
    handler. A guest method runs only for a `POST` with a single `Content-Type: application/json` header
-   (parameters allowed) and one valid-UTF-8 JSON-RPC 2.0 object with a listed method;
+   (parameters allowed) and one valid-UTF-8 JSON-RPC 2.0 object with no duplicate top-level keys, no
+   case-variant envelope fields (`jsonrpc`, `method`, `params`, `id`), valid `params`/`id` types when
+   present, and a listed `method`;
 4. otherwise extracts a bounded, nonempty bearer from a single `Authorization` field. OAuth tokens are
    hashed and checked against the grant on the **writer** connection. If the application opted in to
    personal access tokens, a matching prefix goes only to its resolver after strict raw header validation;
@@ -149,11 +154,12 @@ count, err := laravelmcpoauth.RevokeAll(ctx, &user)
 
 Commands:
 
-- `mcp-oauth:prune` runs daily when `SchedulePrune` is true. It removes expired codes and pending requests,
-  tokens 30 days after expiry, and revoked grants after `RetentionDays`. It removes unused DCR clients
-  after 30 days and unused CIMD registrations and invalidation markers once their metadata is older than
+- `mcp-oauth:prune` runs daily when `SchedulePrune` is true. It removes expired pending requests, expired
+  authorization codes that are no longer referenced by any token row, tokens 30 days after expiry, and
+  revoked grants after `RetentionDays`. It removes unused DCR clients after 30 days and unused CIMD
+  registrations and invalidation markers once their metadata is older than
   `MetadataCacheHours + MetadataMaxStaleHours`. An active or retained revoked grant or an unexpired
-  pending approval keeps its client row. Pruning rechecks both under lock before deleting.
+  pending approval keeps its client row. Pruning rechecks dependencies under lock before deleting.
 - `mcp-oauth:clients`: prints a table of clients: ID, Name, Family, Registration, Grants, Last used.
 
 ### Events
@@ -285,8 +291,11 @@ serving the same resource can share tables in both directions.
   IPv4-mapped non-public) and dials the checked address directly (no DNS rebinding). No redirects, no
   environment proxy, no cookies, no response compression, no keep-alive reuse, 5-second timeout, 10 KB
   cap enforced on both `Content-Length` and streaming body, first non-whitespace byte must be `{`.
-- **Lengths.** Oversized tokens, codes, client IDs, state and verifiers are rejected before hashing or
-  database queries.
+- **Lengths.** Oversized tokens, codes, client IDs and state are rejected before hashing or database
+  queries. At `/oauth/token`, a bounded authorization code is still claimed atomically before rejecting
+  an oversized `code_verifier` (> 128 bytes) without hashing it, so first-use spending and replay
+  revocation apply consistently. Optional `client_uri` and `logo_uri` links longer than 512 bytes are
+  omitted, and the configured resource URL must fit within 512 bytes.
 - **Outages.** Store or PAT resolver errors return 503 with `Retry-After: 5`, never 401.
 - **Concurrency.** Competing refreshes, approvals and code exchanges are serialized on SQLite,
   PostgreSQL and MySQL so exactly one succeeds.

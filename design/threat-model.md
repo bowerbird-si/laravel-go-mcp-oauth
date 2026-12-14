@@ -25,14 +25,14 @@ test names are listed in `docs/security.md`.
 | --- | --- |
 | Consent phishing: an app named "Claude" that isn't | The selected HTTPS callback must be tied to a known client for verification. A known registration with a local callback gets a local-program prompt that shows the claimed name. Unreviewed names get a cancel warning when a run of adjacent folded whole words matches a protected name after separators are removed. Each connection requires approval |
 | Code interception | PKCE S256 required; `plain` and missing challenges refused; verifier length and alphabet checked; codes bound to client, redirect URI, challenge, resource and scopes |
-| Code replay | Codes are single use; a second use revokes every token issued from the code |
-| Brute force of a verifier | A code is spent by its first exchange attempt, right or wrong; codes live five minutes |
+| Code replay | Codes are single use; expired codes stay retained while any token row still references them, so a second use revokes every token issued from the code (including rotated descendants) |
+| Brute force of a verifier | A bounded code is spent by its first exchange attempt, right or wrong (including an oversized verifier, rejected inside the claim without hashing); codes live five minutes |
 | Refresh token theft | Rotation on every use; reuse outside the grace window, or of a token whose successor was used, revokes the whole grant and emits `RefreshTokenReplayed` |
 | Open redirect | Redirect URIs matched exactly (loopback: any port); errors before the client and redirect URI are trusted never redirect; userinfo, fragments, non-numeric ports, dot segments and dangerous schemes refused |
 | Token for another server used here | RFC 8707 resource checked at authorize and token exchange. Each table set serves exactly one resource. Deployments with different resources need different `TablePrefix` values |
 | An approval inherits a different scope set | Grant reuse requires the same account, client and exact scope set. Each code exchange verifies that its scope set matches the grant |
 | Two account IDs compare as one | String account keys compare byte for byte, including trailing spaces (`utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB) |
-| Guest access across transports | A guest method requires a single valid-UTF-8 JSON-RPC 2.0 object in an `application/json` POST. The guard handles OPTIONS itself and sends CORS headers only to allowed origins |
+| Guest access across transports | A guest method requires a single valid-UTF-8 JSON-RPC 2.0 object in an `application/json` POST with no duplicate top-level keys, no case-variant envelope keys and valid `params`/`id` types. The guard handles OPTIONS and attaches CORS headers only to allowed origins |
 | Mix-up between authorization servers | `iss` on every authorization response (RFC 9207) |
 | CSRF on the approval form | The `web` group's CSRF check; the pending approval is bound to its random 128-bit ID and consumed once |
 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY` on the approval page |

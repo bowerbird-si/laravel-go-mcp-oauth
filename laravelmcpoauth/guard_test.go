@@ -2,7 +2,9 @@ package laravelmcpoauth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +14,10 @@ import (
 
 	"github.com/bowerbird-si/laravel-go-mcp-oauth"
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
 
@@ -166,6 +170,23 @@ func TestPersonalAccessTokenValidationAndStorageIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Send raw requests in-process so the trailing tab reaches the guard unchanged.
+	for _, raw := range []string{"Bearer  pat_read", "Bearer pat_bad\t"} {
+		for _, path := range []string{"/mcp", "/via"} {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Authorization", raw)
+			r.Header.Set("Accept", "application/json")
+			recorder := httptest.NewRecorder()
+			h.app.ServeHTTP(recorder, r)
+			if recorder.Code != 401 {
+				t.Errorf("%s returned %d for malformed PAT with OAuth storage unavailable", path, recorder.Code)
+			}
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("malformed PAT reached resolver with OAuth storage unavailable")
+	}
+
 	good := h.request(t, "GET", "/mcp", "", http.Header{"Authorization": {"bEaReR pat_good"}})
 	good.expect(t, 200)
 	grant := good.json(t)
@@ -235,5 +256,95 @@ func TestAccessUsageCanAdvanceAfterFiveMinutes(t *testing.T) {
 	grant, err := readOne(h.ctx, s.row(grantsTable, tokens.GrantID), grantProjection)
 	if err != nil || grant == nil || grant.LastUsedAt == nil || grant.LastUsedAt.Sub(now) < 5*time.Minute {
 		t.Fatalf("usage was not updated after throttle interval: %v", err)
+	}
+}
+
+func TestGuestAuthorizationMatchesDownstreamStruct(t *testing.T) {
+	h := openHarness(t, "", nil)
+	guard := Authenticate[testUser](AllowGuestMethods("server/discover"))
+	for _, test := range []struct {
+		name, body string
+		want       int
+	}{
+		{"valid", `{"jsonrpc":"2.0","method":"server/discover","params":[],"id":"\uD83D\uDE00"}`, 204},
+		{"method override", `{"jsonrpc":"2.0","method":"server/discover","Method":"tools/call"}`, 401},
+		{"version override", `{"jsonrpc":"2.0","method":"server/discover","JSONRPC":"1.0"}`, 401},
+		{"uppercase version", `{"JSONRPC":"2.0","method":"server/discover"}`, 401},
+		{"duplicate extension", `{"jsonrpc":"2.0","method":"server/discover","ext":1,"ext":2}`, 401},
+		{"null params", `{"jsonrpc":"2.0","method":"server/discover","params":null}`, 401},
+		{"boolean ID", `{"jsonrpc":"2.0","method":"server/discover","id":true}`, 401},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest("POST", "/mcp", strings.NewReader(test.body)).WithContext(h.ctx)
+			request.Header.Set("Content-Type", "application/json")
+			res := guard.Handle(web.NewRequest(request).WithContext(h.ctx), func(r *web.Request) *web.Response {
+				var decoded struct {
+					JSONRPC string `json:"jsonrpc"`
+					Method  string `json:"method"`
+				}
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(body, &decoded); err != nil ||
+					decoded.JSONRPC != "2.0" || decoded.Method != "server/discover" {
+					t.Fatalf("guest handler received unexpected envelope: %+v / %v", decoded, err)
+				}
+				return web.NoContent()
+			})
+			if res.Status != test.want {
+				t.Fatalf("guard status = %d, want %d", res.Status, test.want)
+			}
+		})
+	}
+}
+
+func TestMCPGuardCORSOnActualResponses(t *testing.T) {
+	const origin = "https://client.example"
+	h := openHarness(t, "", func(o *laravel.Options) {
+		bare := o.Routes.Bare
+		o.Routes.Bare = func(route *routing.Router, cfg *config.Config) {
+			bare(route, cfg)
+			route.Middleware(Authenticate[testUser](AllowGuestMethods("server/discover"), RequireScopes("mcp"),
+				AllowedOrigins(origin))).Any("/cors", func(*web.Request) *web.Response {
+				res := web.Text("ok").WithHeader("Vary", "Accept-Encoding").
+					WithHeader("Access-Control-Expose-Headers", "X-Request-Id, www-authenticate")
+				res.Header.Add("Vary", "Accept")
+				return res
+			})
+		}
+	}, WithPersonalAccessTokens("pat_", patResolver))
+	for _, test := range []struct {
+		name, method, bearer, body string
+		status                     int
+	}{
+		{"challenge", "GET", "", "", 401},
+		{"missing scope", "GET", "pat_noscope", "", 403},
+		{"unavailable", "GET", "pat_error", "", 503},
+		{"guest", "POST", "", `{"jsonrpc":"2.0","method":"server/discover"}`, 200},
+		{"authenticated", "GET", "pat_good", "", 200},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			header := http.Header{"Origin": {origin}, "Content-Type": {"application/json"}}
+			if test.bearer != "" {
+				header.Set("Authorization", "Bearer "+test.bearer)
+			}
+			res := h.request(t, test.method, "/cors", test.body, header)
+			res.expect(t, test.status)
+			vary, expose := "Origin", "WWW-Authenticate, Mcp-Session-Id"
+			if test.status == 200 {
+				vary, expose = "Accept-Encoding, Accept, Origin", "X-Request-Id, www-authenticate, Mcp-Session-Id"
+			}
+			if res.headers.Get("Access-Control-Allow-Origin") != origin ||
+				strings.Join(res.headers.Values("Vary"), ", ") != vary ||
+				res.headers.Get("Access-Control-Expose-Headers") != expose {
+				t.Fatalf("unexpected CORS response headers: %v", res.headers)
+			}
+		})
+	}
+	denied := h.request(t, "GET", "/cors", "", http.Header{"Origin": {"https://foreign.example"}})
+	denied.expect(t, 403)
+	if denied.json(t)["error"] != "invalid_origin" || len(denied.headers.Values("Access-Control-Allow-Origin")) != 0 {
+		t.Fatalf("foreign origin received CORS access: %v", denied.headers)
 	}
 }

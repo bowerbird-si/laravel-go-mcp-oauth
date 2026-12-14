@@ -267,7 +267,9 @@ func (c *metadataConn) readHeaders() error {
 		header := http.Header(headers)
 		if code == http.StatusOK {
 			length, present, err := contentLength(header)
-			if err != nil || present && len(header.Values("Transfer-Encoding")) > 0 {
+			encodings := header.Values("Transfer-Encoding")
+			if err != nil || len(encodings) > 1 || len(encodings) == 1 &&
+				(present || !asciiEqualFold(strings.Trim(encodings[0], " \t"), "chunked")) {
 				return ErrFetchPermanent
 			}
 			if present {

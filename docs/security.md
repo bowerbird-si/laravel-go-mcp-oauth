@@ -7,13 +7,13 @@ See [design/threat-model.md](../design/threat-model.md) for the full threat mode
 | Attack | What the package does |
 | --- | --- |
 | An app pretends to be Claude or ChatGPT | Verification requires a selected HTTPS callback tied to a known client. A known registration with a local callback gets a local-program prompt showing the claimed name. Unreviewed look-alikes get a cancel warning using NFKC and confusable-character folding. Every connection requires approval |
-| A stolen authorization code | PKCE S256 is required. Codes work once, live 5 minutes and are bound to the client, callback, challenge, resource and scopes. A second use revokes every token issued from that code |
+| A stolen authorization code | PKCE S256 is required. Bounded codes are spent on the first attempt (including oversized verifiers), live 5 minutes, and remain retained while tokens reference them so replay revokes all issued tokens |
 | A stolen refresh token | Tokens rotate on every refresh. Reusing a live rotated token outside the 2-minute retry window, or after its successor was used, revokes the whole grant and dispatches `RefreshTokenReplayed` |
 | A code sent to the wrong place | Callbacks match a registered URI exactly (loopback HTTP may vary only in port). Errors before the client and callback are trusted never redirect. Dangerous schemes, userinfo, fragments, dot segments, encoded slashes, non-numeric ports and reserved query parameters are refused |
 | A token for another server | Each table set serves one MCP resource (`APP_URL` + `ResourcePath`). Give different resources different `TablePrefix` values. Redirects carry `iss` (RFC 9207) |
 | A 401 challenge prompts clients to request privileged scopes | The challenge advertises only the route's required scopes or the first configured scope, plus `offline_access` |
 | An approval inherits broader scopes | A grant is reused only for the same account, client and exact scope set. Code exchange checks scope agreement |
-| Guest access across transports | Guest methods require one valid-UTF-8 JSON-RPC 2.0 object in an `application/json` POST with no duplicate keys. `Authenticate` handles `OPTIONS` itself |
+| Guest access across transports | Guest methods require one valid-UTF-8 JSON-RPC 2.0 object in an `application/json` POST with no duplicate top-level keys, no case-variant envelope keys and valid `params`/`id` types. `Authenticate` handles `OPTIONS` and returns CORS headers only to allowed origins |
 | Two account IDs compare as one | String account keys and public client IDs compare byte for byte (`utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB) |
 | An older metadata fetch restores a removed callback | A permanent failure or callback removal writes an invalidation marker with no callbacks, even on a first fetch. Concurrent positive writes reconcile under row lock to the exact intersection of callbacks |
 | A callback is removed during approval or before code exchange | Approval and code exchange recheck current registered callbacks inside their writer transactions |

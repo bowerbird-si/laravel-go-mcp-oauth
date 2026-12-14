@@ -19,6 +19,7 @@ import (
 func TestSharedDatabase(t *testing.T) {
 	for _, backend := range []struct{ name, variable string }{
 		{"sqlite", ""}, {"postgres", "TEST_POSTGRES_URL"}, {"mysql", "TEST_MYSQL_URL"},
+		{"mariadb", "TEST_MARIADB_URL"},
 	} {
 		t.Run(backend.name, func(t *testing.T) {
 			database := ""
@@ -40,6 +41,7 @@ func TestSharedDatabase(t *testing.T) {
 			})
 			testConcurrentStorage(t, h)
 			testExactAccounts(t, h)
+			testRefreshGraceRequiresUsageTimestamps(t, h)
 		})
 	}
 }
@@ -82,6 +84,10 @@ func testConcurrentStorage(t *testing.T, h harness) {
 	replayed, err := s.findToken(ctx, "access_hash", mcpoauth.DigestToken(issued.access.Expose()))
 	if err != nil || replayed == nil || replayed.revokedAt == nil {
 		t.Fatalf("code replay did not revoke token: %v", err)
+	}
+	counts, err := s.prune(ctx, now.Add(2*time.Minute))
+	if err != nil || counts.codes != 0 {
+		t.Fatalf("pruning did not retain the code referenced by a revoked token: %+v / %v", counts, err)
 	}
 
 	tokens, err := Testing(ctx).TokenFor(testUser{"refresh-account"})
@@ -330,5 +336,37 @@ func installSharedSQLiteSchema(t *testing.T, ctx context.Context) {
 		if _, err := db.Exec(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func testRefreshGraceRequiresUsageTimestamps(t *testing.T, h harness) {
+	t.Helper()
+	ctx := h.ctx
+	s := serviceFrom(ctx).store
+	fixtures := Testing(ctx)
+	for _, column := range []string{"created_at", "updated_at"} {
+		t.Run(column, func(t *testing.T) {
+			tokens, err := fixtures.TokenFor(testUser{"missing-token-time"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := refreshInput(tokens.ClientID, tokens.Refresh)
+			rotated := h.submit(t, "/oauth/token", input)
+			rotated.expect(t, 200)
+			access := rotated.json(t)["access_token"].(string)
+			succ := s.table(tokensTable).WhereEq("access_hash", mcpoauth.DigestToken(access).Hex())
+			if _, err := succ.Update(ctx, db.Values{column: nil}); err != nil {
+				t.Fatal(err)
+			}
+			retry := h.submit(t, "/oauth/token", input)
+			retry.expect(t, 400)
+			if retry.json(t)["error"] != "invalid_grant" {
+				t.Fatal("grace retry was rejected with an unexpected error")
+			}
+			if err := fixtures.AssertRevoked(tokens.GrantID); err != nil {
+				t.Fatal(err)
+			}
+			h.request(t, "GET", "/mcp", "", authorizationHeader(access)).expect(t, 401)
+		})
 	}
 }

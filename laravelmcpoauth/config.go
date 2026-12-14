@@ -162,6 +162,9 @@ func (c Config) Validate(app config.App) error {
 	if !validRoute(c.RoutePrefix) || !validRoute(c.ResourcePath) {
 		return fmt.Errorf("OAuth paths must start with / and contain only safe path segments")
 	}
+	if len(mcpoauth.NewURLs(app.URL, c.ResourcePath, c.RoutePrefix).Resource) > 512 {
+		return fmt.Errorf("OAuth resource URL must be at most 512 bytes")
+	}
 	if !mcpoauth.SafePrefix(c.TokenPrefix, "_-") || !mcpoauth.SafePrefix(c.ClientIDPrefix, "_-") ||
 		len(c.TokenPrefix)+46 > mcpoauth.MaxTokenLen || len(c.ClientIDPrefix)+22 > 512 {
 		return fmt.Errorf("OAuth credential prefixes must be bounded ASCII letters, digits, underscores, and hyphens")

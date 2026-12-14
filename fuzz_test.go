@@ -286,6 +286,8 @@ func FuzzGuestMessage(f *testing.F) {
 	f.Add("POST", "application/json", true, []byte("["+guestExample+"]"), "server/discover")
 	f.Add("POST", "application/json", true, []byte(guestExample+"{}"), "server/discover")
 	f.Add("POST", "application/json", true, []byte(`{"jsonrpc":"2.0","method":"x","method":"server/discover"}`), "server/discover")
+	f.Add("POST", "application/json", true, []byte(`{"jsonrpc":"2.0","method":"server/discover","Method":"tools/call"}`), "server/discover")
+	f.Add("POST", "application/json", true, []byte(`{"jsonrpc":"2.0","method":"server/discover","params":[],"id":1}`), "server/discover")
 	f.Add("POST", "application/json", true, []byte("{\"jsonrpc\":\"2.0\",\"method\":\"server/discover\",\"bad\":\"\xff\"}"), "server/discover")
 	f.Fuzz(func(t *testing.T, method, contentType string, hasType bool, body []byte, allowed string) {
 		methods := strings.Split(allowed, ",")
@@ -296,6 +298,14 @@ func FuzzGuestMessage(f *testing.F) {
 		if method != "POST" || !hasType || strings.ToLower(strings.TrimSpace(mediaType)) != "application/json" ||
 			!utf8.Valid(body) || firstJSONByte(body) != '{' {
 			t.Fatal("guest transport policy bypass")
+		}
+		var decoded struct {
+			JSONRPC string `json:"jsonrpc"`
+			Method  string `json:"method"`
+		}
+		if err := json.Unmarshal(body, &decoded); err != nil ||
+			decoded.JSONRPC != "2.0" || !slices.Contains(methods, decoded.Method) {
+			t.Fatal("struct decoding disagrees with guest authorization")
 		}
 		var fields map[string]json.RawMessage
 		var version, called *string

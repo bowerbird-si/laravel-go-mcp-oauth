@@ -159,7 +159,7 @@ func clientName(value any) *string {
 }
 
 func httpsLink(value any) *string {
-	if s, ok := value.(string); ok {
+	if s, ok := value.(string); ok && len(s) <= 512 {
 		if _, ok := parseHTTPSURL(s); ok {
 			return &s
 		}

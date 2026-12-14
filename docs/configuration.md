@@ -49,7 +49,7 @@ Pass functional options to `laravelmcpoauth.New[User](...)`:
 | `WithKnownClient(client)` | Add a trusted CIMD or redirect-based client | [Clients](clients.md) |
 | `WithOnGrant(fn)` | Run a callback after an approval commits | [Tokens and connections](tokens-and-connections.md) |
 | `WithIntegerUserIDs()` | Bind `user_id` as `int64` in app-owned tables (requires `Migrations: false`) | [Existing tables](existing-tables.md) |
-| `WithUsers(provider)` | Supply a custom `auth.Users[U]` provider (defaults to `auth.ModelUsers[U]{}`) | [Protecting routes](protecting-routes.md) |
+| `WithUsers(provider)` | Supply a custom `auth.Users[U]` provider for OAuth bearer lookups (defaults to `auth.ModelUsers[U]{}`; browser sessions use `laravel.Options.Users`) | [Protecting routes](protecting-routes.md) |
 | `WithDocuments(fetcher)` | Override the CIMD fetcher (`*mcpoauth.FakeDocuments` requires `APP_ENV=testing`) | [Testing](testing.md) |
 
 ## One resource per table set

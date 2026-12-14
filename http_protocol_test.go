@@ -113,6 +113,26 @@ func TestGuestMessage(t *testing.T) {
 			t.Errorf("accepted guest request %#v", tc)
 		}
 	}
+	for _, fields := range []string{
+		`"params": {}, "id": null`, `"params": [], "id": -1.5e9`,
+		`"id": "\uD83D\uDE00"`, `"extra":1,"Extra":2`,
+	} {
+		body := `{"jsonrpc":"2.0","method":"server/discover",` + fields + "}"
+		if !IsGuestMessage("POST", "application/json", true, []byte(body), methods) {
+			t.Errorf("refused valid guest envelope %q", body)
+		}
+	}
+	for _, fields := range []string{
+		`"Method":"tools/call"`, `"JsonRPC":"1.0"`, `"Params":{}`, `"paramſ":[]`, `"ID":null`,
+		`"extra":1,"extr\u0061":2`, `"params":{},"params":[]`, `"id":1,"id":2`,
+		`"params":null`, `"params":true`, `"params":"text"`, `"params":1`,
+		`"id":true`, `"id":false`, `"id":{}`, `"id":[]`, `"id":"\uD800"`, `"id":"\uDC00"`,
+	} {
+		body := `{"jsonrpc":"2.0","method":"server/discover",` + fields + "}"
+		if IsGuestMessage("POST", "application/json", true, []byte(body), methods) {
+			t.Errorf("accepted invalid guest envelope %q", body)
+		}
+	}
 	for _, body := range []string{"[" + guestExample + "]", `["2.0","server/discover"]`, guestExample + "{}", guestExample + "\x00",
 		`{"jsonrpc":"1.0","method":"server/discover"}`, `{"JSONRPC":"2.0","method":"server/discover"}`,
 		`{"jsonrpc":"2.0","method":"server/discover","method":"server/discover"}`, `{"jsonrpc":"2.0","method":null}`,

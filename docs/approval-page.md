@@ -76,7 +76,7 @@ The package embeds two `html/template` views registered under the `mcp-oauth` na
 | `SignInURL`, `RegisterURL` | Links for guests |
 | `DecideURL`, `CSRFToken` | Form target (`POST` with `_token` and `decision` set to `approve`, `deny` or `switch`) |
 
-`mcp-oauth::problem` receives `mcpoauth.ErrorPayload` (`Error` and `ErrorDescription`). It renders when a request cannot be trusted enough to redirect back to the client.
+`mcp-oauth::problem` receives a `map[string]string` with `"error"` and `"error_description"` keys. It renders when a request cannot be trusted enough to redirect back to the client.
 
 The approval page sends `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Cache-Control: private, no-store` and `Referrer-Policy: same-origin`. Keep the hidden `_token` input so Laravel's CSRF middleware accepts the form submission.
 

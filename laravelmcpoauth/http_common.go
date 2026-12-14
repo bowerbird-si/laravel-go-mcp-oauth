@@ -159,6 +159,15 @@ func (s *service) limit(r *web.Request, action, key string, maximum int, period 
 
 // terminal bypasses the router's general-purpose parsing so OAuth endpoints
 // can validate the original form and JSON input and return OAuth errors.
+func (s *service) issuerPath() string {
+	issuer, _ := url.Parse(s.urls.Issuer) // APP_URL is validated at boot.
+	return strings.TrimRight(issuer.EscapedPath(), "/")
+}
+
+func (s *service) endpointPath(suffix string) string {
+	return s.issuerPath() + s.store.config.RoutePrefix + suffix
+}
+
 func terminal(handler web.Handler) web.Middleware {
 	return web.MiddlewareFunc(func(r *web.Request, _ web.Next) *web.Response { return handler(r) })
 }

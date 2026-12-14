@@ -24,6 +24,7 @@ func TestConfigValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Config){
+		"resource length":   func(c *Config) { c.ResourcePath = "/" + strings.Repeat("x", 512-len(app.URL)) },
 		"path":              func(c *Config) { c.ResourcePath = "/a/../mcp" },
 		"prefix":            func(c *Config) { c.RoutePrefix = "oauth" },
 		"scope":             func(c *Config) { c.Scopes = []string{"invalid scope"} },
@@ -43,6 +44,11 @@ func TestConfigValidation(t *testing.T) {
 				t.Fatal("invalid configuration was accepted")
 			}
 		})
+	}
+	atLimit := DefaultConfig()
+	atLimit.ResourcePath = "/" + strings.Repeat("x", 511-len(app.URL))
+	if err := atLimit.Validate(app); err != nil {
+		t.Fatalf("512-byte resource URL was rejected: %v", err)
 	}
 	for _, raw := range []string{"http://server.example", "//server.example", "https://account@server.example", "https://server.example?#"} {
 		bad := app

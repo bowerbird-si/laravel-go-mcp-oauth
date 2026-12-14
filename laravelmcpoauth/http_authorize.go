@@ -16,7 +16,7 @@ import (
 
 func (u *userService[U]) browserRoutes(route *routing.Router, _ *config.Config) {
 	s := u.base
-	path := s.store.config.RoutePrefix + "/authorize"
+	path := s.endpointPath("/authorize")
 	route.Get(path, s.authorize).Middleware(terminal(s.authorize))
 	loadAccount := web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
 		if auth.ID(r) != "" {
@@ -106,7 +106,7 @@ func (s *service) authorizationData(input parameters) (Authorization, *failure) 
 }
 
 func (s *service) pendingURL(id string) string {
-	return s.store.config.RoutePrefix + "/authorize/" + id
+	return s.endpointPath("/authorize/") + id
 }
 
 func expiredPending() *failure {

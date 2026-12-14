@@ -125,7 +125,7 @@ func Authenticate[U auth.Authenticatable](options ...AuthenticateOption) web.Mid
 			opt(&settings)
 		}
 	}
-	return web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+	return web.MiddlewareFunc(func(r *web.Request, next web.Next) (res *web.Response) {
 		u := userServiceFrom[U](r)
 		origin, allowed := checkOrigin(r, u.base.urls.Issuer, settings.origins)
 		if r.Method == http.MethodOptions {
@@ -133,6 +133,19 @@ func Authenticate[U auth.Authenticatable](options ...AuthenticateOption) web.Mid
 		}
 		if !allowed {
 			return fail(403, "invalid_origin", "The request origin is not allowed.").json()
+		}
+		if origin != "" {
+			defer func() {
+				if res == nil {
+					return
+				}
+				if res.Header == nil {
+					res.Header = make(http.Header)
+				}
+				res.Header.Set("Access-Control-Allow-Origin", origin)
+				appendHeaderFields(res.Header, "Vary", "Origin")
+				appendHeaderFields(res.Header, "Access-Control-Expose-Headers", "WWW-Authenticate", "Mcp-Session-Id")
+			}()
 		}
 		raw, status := preserveBody(r)
 		if status != 0 {
@@ -369,6 +382,23 @@ func checkOrigin(r *web.Request, issuer string, extra []string) (string, bool) {
 	}
 	origin := values[0]
 	return origin, origin == u.Scheme+"://"+host || slices.Contains(extra, origin)
+}
+
+func appendHeaderFields(header http.Header, name string, fields ...string) {
+	existing := strings.Join(header.Values(name), ", ")
+	values := strings.Split(existing, ",")
+	for _, field := range fields {
+		if slices.ContainsFunc(values, func(value string) bool {
+			return strings.EqualFold(strings.TrimSpace(value), field)
+		}) {
+			continue
+		}
+		if existing != "" {
+			existing += ", "
+		}
+		existing += field
+	}
+	header.Set(name, existing)
 }
 
 func preflight(origin string, allowed bool) *web.Response {

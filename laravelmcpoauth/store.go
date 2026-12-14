@@ -380,7 +380,7 @@ func (s store) revokeSuccessor(ctx context.Context, token tokenRecord, now time.
 		return false, err
 	}
 	if successor.revokedAt != nil || successor.rotatedAt != nil ||
-		successor.updatedAt != nil && !sameTime(successor.updatedAt, successor.createdAt) {
+		successor.createdAt == nil || successor.updatedAt == nil || !successor.updatedAt.Equal(*successor.createdAt) {
 		return false, nil
 	}
 	return true, s.revokeTokens(ctx, row, now)
