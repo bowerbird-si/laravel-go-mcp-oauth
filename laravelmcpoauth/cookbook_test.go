@@ -44,6 +44,7 @@ func (m *cookbookUsers) Find(_ context.Context, id string) (*cookbookUser, error
 }
 
 func (m *cookbookUsers) FindForLogin(context.Context, string) (*cookbookUser, error) { return nil, nil }
+func (m *cookbookUsers) FindByEmail(context.Context, string) (*cookbookUser, error)  { return nil, nil }
 func (m *cookbookUsers) UpdatePassword(context.Context, *cookbookUser, string) error { return nil }
 func (m *cookbookUsers) UpdateRememberToken(context.Context, *cookbookUser, string) error {
 	return nil
