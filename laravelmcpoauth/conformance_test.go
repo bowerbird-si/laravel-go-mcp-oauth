@@ -40,6 +40,7 @@ type testUsers struct{}
 
 func (testUsers) Find(_ context.Context, id string) (*testUser, error)         { return &testUser{id}, nil }
 func (testUsers) FindForLogin(context.Context, string) (*testUser, error)      { return nil, nil }
+func (testUsers) FindByEmail(context.Context, string) (*testUser, error)       { return nil, nil }
 func (testUsers) UpdatePassword(context.Context, *testUser, string) error      { return nil }
 func (testUsers) UpdateRememberToken(context.Context, *testUser, string) error { return nil }
 
