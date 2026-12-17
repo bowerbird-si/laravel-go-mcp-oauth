@@ -8,7 +8,7 @@ OAuth 2.1 sign-in for MCP servers in Go and [Laravel for Go](https://github.com/
 
 It provides RFC 9728 and RFC 8414 discovery documents, client registration via Client ID Metadata Documents (CIMD) over SSRF-safe pinned public HTTPS and dynamic registration (DCR), an overridable `html/template` approval page backed by your own session sign-in, rotating opaque hashed tokens with replay detection, route middleware (`laravelmcpoauth.Authenticate`), and a plain `auth.Via` request guard (`laravelmcpoauth.Tokens`). Both guards can also accept [application-managed personal access tokens](docs/cookbook.md#accept-application-managed-personal-access-tokens) when you opt in.
 
-The root `mcpoauth` package has no framework imports and builds on 32-bit `GOARCH=386`. The `laravelmcpoauth` subpackage integrates with `go.laravel.com` v0.3.0.
+The root `mcpoauth` package has no framework imports and builds on 32-bit `GOARCH=386`. The `laravelmcpoauth` subpackage integrates with `go.laravel.com` v0.4.0.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ See the [guide](docs/index.md): [getting started](docs/getting-started.md), [pro
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-mcp-oauth` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-mcp-oauth` | `go.laravel.com` v0.4.0 | v0.4.0 | v0.4.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->

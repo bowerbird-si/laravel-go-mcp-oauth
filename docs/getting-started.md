@@ -4,7 +4,7 @@ Install `laravel-go-mcp-oauth`, register `laravelmcpoauth.New` on a Laravel for 
 
 ## Requirements
 
-- Go 1.27 or newer and `go.laravel.com` v0.3.0 with a database (PostgreSQL, MySQL/MariaDB or SQLite).
+- Go 1.27 or newer and `go.laravel.com` v0.4.0 with a database (PostgreSQL, MySQL/MariaDB or SQLite).
 - Session sign-in (`auth.Session[models.User]{}`) for your users: the approval page uses it.
 - `APP_URL` set to your public HTTPS address. Outside the `local` and `testing` environments, `laravelmcpoauth` refuses to start without HTTPS because every advertised URL is built from `APP_URL`.
 
@@ -17,7 +17,7 @@ go get github.com/bowerbird-si/laravel-go-mcp-oauth
 The module ships two packages:
 
 - `github.com/bowerbird-si/laravel-go-mcp-oauth` (`mcpoauth`): framework-free OAuth 2.1 protocol rules and SSRF-safe CIMD fetcher. Uses only the Go standard library and `golang.org/x/text` (BSD-3-Clause).
-- `github.com/bowerbird-si/laravel-go-mcp-oauth/laravelmcpoauth`: Laravel for Go adapter built on `go.laravel.com` v0.3.0.
+- `github.com/bowerbird-si/laravel-go-mcp-oauth/laravelmcpoauth`: Laravel for Go adapter built on `go.laravel.com` v0.4.0.
 
 Register the package with your user model and mount your session middleware on the web group:
 
