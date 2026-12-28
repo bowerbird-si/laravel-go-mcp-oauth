@@ -30,7 +30,7 @@ scorecard_badge = false         # true once an OpenSSF Scorecard report is publi
 [ci]
 services = ["postgres", "mysql"]
 run_examples = []               # examples to run, not just build
-test_386_exclude = ["./laravelmcpoauth/..."]  # go.laravel.com@v0.3.0/pagination overflows 32-bit int
+test_386_exclude = ["./laravelmcpoauth/..."]  # go.laravel.com@v0.7.0/pagination overflows 32-bit int
 
 [ci.env]
 TEST_POSTGRES_URL = "{postgres_url}"

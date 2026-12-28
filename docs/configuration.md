@@ -61,4 +61,4 @@ Changing `ResourcePath` while keeping the same `TablePrefix` leaves existing tok
 ## Dependencies
 
 - Root package `mcpoauth`: Go standard library plus [`golang.org/x/text`](https://pkg.go.dev/golang.org/x/text) (`BSD-3-Clause`) for NFKC normalization in lookalike name folding.
-- Adapter package `laravelmcpoauth`: [`go.laravel.com`](https://pkg.go.dev/go.laravel.com) `v0.3.0` (`MIT`) and its database/web packages.
+- Adapter package `laravelmcpoauth`: [`go.laravel.com`](https://pkg.go.dev/go.laravel.com) `v0.7.0` (`MIT`) and its database/web packages.
