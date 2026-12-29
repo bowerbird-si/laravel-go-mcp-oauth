@@ -661,6 +661,9 @@ func TestExpiredRotatedRefreshDoesNotReplayWithinGrace(t *testing.T) {
 }
 
 func TestConcurrentRefreshClaimsAndLaterGraceRetry(t *testing.T) {
+	// Bound the barrier independently of the context supplied by the query listener.
+	deadline, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
 	var reads atomic.Int64
 	observed := make(chan struct{})
 	h := openHarness(t, "", func(o *laravel.Options) {
@@ -675,7 +678,7 @@ func TestConcurrentRefreshClaimsAndLaterGraceRetry(t *testing.T) {
 			}
 			select {
 			case <-observed:
-			case <-ctx.Done():
+			case <-deadline.Done():
 			}
 		}
 	})
@@ -684,12 +687,10 @@ func TestConcurrentRefreshClaimsAndLaterGraceRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := refreshInput(fixture.ClientID, fixture.Refresh)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
 	results := make(chan response, 2)
 	for range 2 {
 		go func() {
-			req := httptest.NewRequestWithContext(ctx, http.MethodPost, h.origin+"/oauth/token", strings.NewReader(input.Encode()))
+			req := httptest.NewRequestWithContext(deadline, http.MethodPost, h.origin+"/oauth/token", strings.NewReader(input.Encode()))
 			req.Header.Set("Content-Type", formType)
 			recorder := httptest.NewRecorder()
 			h.app.ServeHTTP(recorder, req)
@@ -698,12 +699,20 @@ func TestConcurrentRefreshClaimsAndLaterGraceRetry(t *testing.T) {
 	}
 	var winner, loser response
 	for range 2 {
-		res := <-results
+		var res response
+		select {
+		case res = <-results:
+		case <-deadline.Done():
+			t.Fatalf("refresh requests did not finish after %d initial reads", reads.Load())
+		}
 		if res.status == 200 {
 			winner = res
 		} else {
 			loser = res
 		}
+	}
+	if reads.Load() != 2 {
+		t.Fatalf("observed %d initial refresh reads, want 2", reads.Load())
 	}
 	winner.expect(t, 200)
 	loser.expect(t, 400)

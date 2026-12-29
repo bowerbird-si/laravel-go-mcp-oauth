@@ -40,6 +40,7 @@ func TestSharedDatabase(t *testing.T) {
 				}
 			})
 			testConcurrentStorage(t, h)
+			testCodeRetention(t, h)
 			testExactAccounts(t, h)
 			testRefreshGraceRequiresUsageTimestamps(t, h)
 		})
@@ -129,6 +130,61 @@ func testConcurrentStorage(t *testing.T, h harness) {
 	if err != nil || len(connections) != 2 {
 		t.Fatalf("different scope sets shared a grant: %d / %v", len(connections), err)
 	}
+}
+
+func testCodeRetention(t *testing.T, h harness) {
+	t.Helper()
+	ctx := h.ctx
+	s := serviceFrom(ctx).store
+	now := date.Now(ctx)
+	client, err := s.insertDCRClient(ctx, ClientMetadata{
+		ClientID: "retention-client", RedirectURIs: []string{testCallback}, Family: "other",
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := []string{"mcp", "offline_access"}
+	authorization := Authorization{RedirectURI: testCallback, CodeChallenge: testChallenge, Scopes: scope}
+	id, err := s.insertPending(ctx, client, authorization, nil, now.Add(time.Minute), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := mcpoauth.DigestToken("retention-code")
+	decision, err := s.decidePending(ctx, id, &approval{
+		user: "retention-account", family: "other", codeHash: digest, expires: now.Add(time.Minute),
+	}, now, nil)
+	if err != nil || decision == nil {
+		t.Fatalf("approval failed: %v", err)
+	}
+	first, _ := newPair(s.config, scope, now)
+	exchange := func(codeRecord, Grant) *tokenPair { return &first }
+	if ok, err := s.exchangeCode(ctx, digest, now, exchange); err != nil || !ok {
+		t.Fatalf("exchange failed: %v", err)
+	}
+	original, err := s.findToken(ctx, "refresh_hash", *first.refreshHash)
+	if err != nil || original == nil {
+		t.Fatalf("original token missing: %v", err)
+	}
+	next, _ := newPair(s.config, scope, now)
+	if ok, err := s.rotateRefresh(ctx, *original, now, func(Grant) *tokenPair { return &next }); err != nil || !ok {
+		t.Fatalf("rotation failed: %v", err)
+	}
+	later := now.Add(2 * time.Minute)
+	if _, err := s.prune(ctx, later); err != nil {
+		t.Fatal(err)
+	}
+	requireSuccessor := func(revoked bool) {
+		t.Helper()
+		token, err := s.findToken(ctx, "access_hash", next.accessHash)
+		if err != nil || token == nil || (token.revokedAt != nil) != revoked {
+			t.Fatalf("expected successor with revoked=%t: %v", revoked, err)
+		}
+	}
+	requireSuccessor(false)
+	if ok, err := s.exchangeCode(ctx, digest, later, exchange); err != nil || ok {
+		t.Fatalf("replayed code accepted=%t: %v", ok, err)
+	}
+	requireSuccessor(true)
 }
 
 func parallelClaims(t *testing.T, count int, claim func() (bool, error)) int {
