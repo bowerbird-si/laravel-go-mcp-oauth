@@ -42,6 +42,7 @@ func TestSharedDatabase(t *testing.T) {
 			testConcurrentStorage(t, h)
 			testCodeRetention(t, h)
 			testExactAccounts(t, h)
+			testExactClients(t, h)
 			testRefreshGraceRequiresUsageTimestamps(t, h)
 		})
 	}
@@ -214,6 +215,27 @@ func parallelClaims(t *testing.T, count int, claim func() (bool, error)) int {
 		}
 	}
 	return succeeded
+}
+
+func testExactClients(t *testing.T, h harness) {
+	t.Helper()
+	s := serviceFrom(h.ctx).store
+	ids := make(map[string]string)
+	for _, name := range []string{"client", "client ", "Client"} {
+		id, err := s.insertDCRClient(h.ctx, ClientMetadata{
+			ClientID: name, RedirectURIs: []string{testCallback}, Family: "other",
+		}, date.Now(h.ctx))
+		if err != nil {
+			t.Fatalf("insert %q: %v", name, err)
+		}
+		ids[name] = id
+	}
+	for name, id := range ids {
+		client, err := s.findClient(h.ctx, name)
+		if err != nil || client == nil || client.ID != id {
+			t.Fatalf("expected a distinct row for %q: %v", name, err)
+		}
+	}
 }
 
 func testExactAccounts(t *testing.T, h harness) {
