@@ -6,6 +6,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- An optional SQLite integration test with the Rust adapter and shared database tests for client IDs that differ by case or trailing spaces.
+
 ### Deprecated
 
 - `Version` retains its current value. Read the module version from `runtime/debug.ReadBuildInfo` instead.

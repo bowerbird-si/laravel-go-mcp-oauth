@@ -52,6 +52,21 @@ CI runs the storage suite against SQLite, PostgreSQL and MySQL 8, plus an extern
 
 String `user_id` and `client_id` columns must compare byte for byte, including trailing spaces. The bundled migrations configure `utf8mb4_0900_bin` on MySQL and `utf8mb4_nopad_bin` on MariaDB (selected with a `mariadb://` URL). Application-owned tables must use equivalent collations.
 
+## Check both adapters on SQLite
+
+From the repository root, build the Rust test peer and run the Go integration test.
+The test uses a temporary database. Each adapter issues a grant, the other rotates
+its tokens, and the issuer revokes the grant. The test checks that both adapters
+see the changes.
+
+```sh
+cargo build --manifest-path laravelmcpoauth/testdata/interop/Cargo.toml
+MCP_OAUTH_RUST_PEER="$PWD/laravelmcpoauth/testdata/interop/target/debug/oauth-interop" \
+  go test -count=1 -run '^TestRustInterop$' ./laravelmcpoauth
+```
+
+If Cargo puts builds in a shared directory, use the path to its `debug/oauth-interop` binary.
+
 ## Cutover order
 
 1. Deploy the Go service against the shared tables with `MCP_OAUTH_MIGRATIONS=false` and `MCP_OAUTH_SCHEDULE_PRUNE=false` alongside the existing service.

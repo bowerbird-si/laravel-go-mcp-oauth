@@ -1,0 +1,15 @@
+[package]
+name = "oauth-interop"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "oauth-interop"
+path = "main.rs"
+
+[dependencies]
+laravel-rust = { version = "0.7", default-features = false, features = ["database-sqlite"] }
+laravel-rust-mcp-oauth = { version = "=0.6.0", default-features = false, features = ["sqlite"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

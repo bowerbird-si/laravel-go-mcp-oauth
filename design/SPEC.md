@@ -276,8 +276,8 @@ Five tables, names prefixed with `TablePrefix`: `oauth_clients`, `grants`, `auth
 semantics match `laravel-rust-mcp-oauth` so Rust and Go applications serving the same resource can
 share tables, provided scheduled pruning preserves authorization codes still referenced by active
 tokens (as `laravel-go-mcp-oauth`'s pruner does). Automated CI verifies SQLite, PostgreSQL, MySQL 8
-and an external-writer SQLite shared-schema fixture; MariaDB CI and live cross-runtime Rust↔Go
-verification are tracked in [issue #5](https://github.com/bowerbird-si/laravel-go-mcp-oauth/issues/5).
+and an external-writer SQLite shared-schema fixture. The [optional integration test](../docs/existing-tables.md#check-both-adapters-on-sqlite)
+runs the Rust and Go adapters against the same SQLite database. MariaDB is opt-in via `TEST_MARIADB_URL`.
 
 - Only SHA-256 hex digests of codes and tokens are stored.
 - PostgreSQL and MySQL/MariaDB use `LockForUpdate()` inside transactions; SQLite uses `_txlock=immediate`
